@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <rect width="64" height="64" rx="12" fill="#0f172a"/>
+  <!-- Stealth Wing Silhouette -->
+  <polygon points="32,8 58,42 44,44 32,38 20,44 6,42" fill="#475569"/>
+  <polygon points="32,8 44,44 32,38 20,44" fill="#64748b"/>
+  <!-- Central Shield -->
+  <path d="M32 22 L46 27 V38 C46 47 32 55 32 55 C32 55 18 47 18 38 V27 Z" fill="#0f172a" stroke="#f59e0b" stroke-width="3.5" stroke-linejoin="round"/>
+  <!-- Radar Crosshair -->
+  <circle cx="32" cy="37" r="5" fill="none" stroke="#f59e0b" stroke-width="2.5"/>
+  <line x1="32" y1="29" x2="32" y2="45" stroke="#f59e0b" stroke-width="2"/>
+  <line x1="24" y1="37" x2="40" y2="37" stroke="#f59e0b" stroke-width="2"/>
+</svg>

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <rect width="64" height="64" rx="12" fill="#0f172a"/>
+  <!-- Outer Vault Ring -->
+  <circle cx="32" cy="32" r="22" fill="#1e293b" stroke="#64748b" stroke-width="4"/>
+  <circle cx="32" cy="32" r="14" fill="none" stroke="#22d3ee" stroke-width="3" stroke-dasharray="12 6"/>
+  <!-- Locking Spokes -->
+  <line x1="32" y1="12" x2="32" y2="52" stroke="#22d3ee" stroke-width="3"/>
+  <line x1="12" y1="32" x2="52" y2="32" stroke="#22d3ee" stroke-width="3"/>
+  <!-- Center Hub -->
+  <circle cx="32" cy="32" r="6" fill="#0f172a" stroke="#22d3ee" stroke-width="3"/>
+</svg>

@@ -1,0 +1,394 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Per-machine MSI for ungoogled-chromium, built from the official portable zip.
+  Built by build.ps1 (WiX Toolset 3.14). Variables supplied by build.ps1:
+    SourceDir, ProductVersion, ReleaseTag, Platform, UBOLiteDir, UBOLiteTag, UBOLiteId, IconList,
+    ProductCode, PackedProductCode
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi" xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
+
+  <!-- Never change UpgradeCode: it ties every future version to this product for upgrades. -->
+  <Product Id="$(var.ProductCode)"
+           Name="ungoogled-chromium"
+           Language="1033"
+           Version="$(var.ProductVersion)"
+           Manufacturer="ungoogled-chromium (repackaged)"
+           UpgradeCode="A5E0C9C6-5CF2-4B3B-89E0-B25CF9ACDE5C">
+
+    <Package InstallerVersion="500"
+             Compressed="yes"
+             InstallScope="perMachine"
+             Platform="$(var.Platform)"
+             Description="ungoogled-chromium $(var.ReleaseTag)"
+             Comments="Repackaged from the official ungoogled-chromium-windows release $(var.ReleaseTag)" />
+
+    <!-- Same 3-part version (e.g. a -1.2 packaging revision) still replaces the old install. -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="ChromiumIcon.exe" SourceFile="$(var.SourceDir)\chrome.exe" />
+    <Property Id="ARPPRODUCTICON" Value="ChromiumIcon.exe" />
+
+    <!-- APP_ICON=N picks the icon for the shortcuts, Add/Remove Programs and file associations.
+         0 / unset / unknown number = Chromium's own icon (default). 1..N = icons\icon1.ico .. iconN.ico
+         (the cyber icon set: 1 duck, 2 globe, 3 padlock, 4 knight, 5 raccoon, 6 ghost, 7 vault, 8 stealth fighter, 9 dog),
+         passed in by build.ps1 as IconList. See icons\README.txt.
+         The choice is saved in HKLM so repairs and upgrades keep it; pass APP_ICON=0 to go back.
+         The running window's title-bar icon always stays Chromium's (it comes from chrome.exe). -->
+    <?foreach N in $(var.IconList) ?>
+    <Icon Id="AppIcon$(var.N).ico" SourceFile="icons\icon$(var.N).ico" />
+    <?endforeach ?>
+    <Property Id="APP_ICON" Secure="yes" />
+    <Property Id="APP_ICON_SAVED">
+      <RegistrySearch Id="AppIconSaved" Root="HKLM" Key="Software\ungoogled-chromium\Installer"
+                      Name="AppIcon" Type="raw" Win64="yes" />
+    </Property>
+    <SetProperty Id="APP_ICON" Value="[APP_ICON_SAVED]" After="AppSearch" Sequence="both">NOT APP_ICON AND APP_ICON_SAVED</SetProperty>
+    <!-- Running this same MSI again with a different APP_ICON / CLEAR_ON_EXIT / FP_MASK / UBO_LITE on an installed copy: turn the
+         maintenance run into a reinstall so the (Transitive) components and registry values are re-evaluated. -->
+    <SetProperty Id="REINSTALL" Value="ALL" Before="CostInitialize" Sequence="both">Installed AND NOT REMOVE AND NOT REINSTALL AND (APP_ICON &lt;&gt; APP_ICON_SAVED OR CLEAR_ON_EXIT &lt;&gt; CLEAR_ON_EXIT_SAVED OR FP_MASK &lt;&gt; FP_MASK_SAVED OR UBO_LITE &lt;&gt; UBO_LITE_SAVED)</SetProperty>
+    <!-- APP_ICON_VALID = APP_ICON names a bundled icon. Set before costing, where component conditions are evaluated. -->
+    <?foreach N in $(var.IconList) ?>
+    <SetProperty Id="APP_ICON_VALID" Action="SetAppIconValid$(var.N)" Value="1" Before="CostInitialize" Sequence="both">APP_ICON = "$(var.N)"</SetProperty>
+    <?endforeach ?>
+    <!-- Icon references for registry values (formatted once INSTALLFOLDER is resolved). -->
+    <SetProperty Id="APP_ICON_REF" Action="SetAppIconRef0" Value="&quot;[INSTALLFOLDER]chrome.exe&quot;,0" After="CostFinalize" Sequence="both">NOT APP_ICON_VALID</SetProperty>
+    <SetProperty Id="APP_ARP_ICON" Action="SetAppArpIcon0" Value="[INSTALLFOLDER]chrome.exe" After="CostFinalize" Sequence="both">NOT APP_ICON_VALID</SetProperty>
+    <SetProperty Id="APP_DOC_ICON_REF" Action="SetAppDocIconRef0" Value="&quot;[INSTALLFOLDER]chrome.exe&quot;,1" After="CostFinalize" Sequence="both">NOT APP_ICON_VALID</SetProperty>
+    <?foreach N in $(var.IconList) ?>
+    <SetProperty Id="APP_ICON_REF" Action="SetAppIconRef$(var.N)" Value="&quot;[INSTALLFOLDER]icons\icon$(var.N).ico&quot;,0" After="CostFinalize" Sequence="both">APP_ICON = "$(var.N)"</SetProperty>
+    <SetProperty Id="APP_DOC_ICON_REF" Action="SetAppDocIconRef$(var.N)" Value="&quot;[INSTALLFOLDER]icons\icon$(var.N).ico&quot;,0" After="CostFinalize" Sequence="both">APP_ICON = "$(var.N)"</SetProperty>
+    <SetProperty Id="APP_ARP_ICON" Action="SetAppArpIcon$(var.N)" Value="[INSTALLFOLDER]icons\icon$(var.N).ico" After="CostFinalize" Sequence="both">APP_ICON = "$(var.N)"</SetProperty>
+    <SetProperty Id="ARPPRODUCTICON" Action="SetArpIcon$(var.N)" Value="AppIcon$(var.N).ico" After="CostFinalize" Sequence="both">APP_ICON = "$(var.N)"</SetProperty>
+    <?endforeach ?>
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/ungoogled-software/ungoogled-chromium" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/ungoogled-software/ungoogled-chromium-windows" />
+
+    <!-- msiexec options: DESKTOP_SHORTCUT=0 skips the desktop icon; REGISTER_BROWSER=0 skips Default Apps registration. -->
+    <Property Id="DESKTOP_SHORTCUT" Value="1" Secure="yes" />
+    <Property Id="REGISTER_BROWSER" Value="1" Secure="yes" />
+
+    <!-- Anti-fingerprinting switches built into ungoogled-chromium, added to every shortcut and the
+         http/https/.html launch commands. Override at install: UGC_FLAGS="" to turn them all off.
+         Launches that bypass these (a taskbar pin made from a running window, or chrome.exe run
+         directly) won't get them; users can also set the same options in chrome://flags. -->
+    <Property Id="UGC_FLAGS" Secure="yes"
+              Value="--fingerprinting-canvas-image-data-noise --fingerprinting-canvas-measuretext-noise --fingerprinting-client-rects-noise" />
+    <!-- Not included: the spoof-webgl-info switch is present in 158.0.8127.88 but tested to still return the real GPU name
+         (FP_MASK below does this with a bundled extension instead). -->
+    <!-- PRIVACY_POLICIES=0 skips the machine policies below. -->
+    <Property Id="PRIVACY_POLICIES" Value="1" Secure="yes" />
+    <!-- DISABLE_WEBGL=1 turns off WebGL (hides GPU model and WebGL hash; breaks web maps, 3D, some video sites). -->
+    <Property Id="DISABLE_WEBGL" Value="0" Secure="yes" />
+    <!-- DEFAULT_SEARCH=1 makes DuckDuckGo the default search engine (users can change it), so typing a word in the
+         address bar searches instead of being opened as a host name. DEFAULT_SEARCH=0 skips it. -->
+    <Property Id="DEFAULT_SEARCH" Value="1" Secure="yes" />
+    <!-- CLEAR_ON_EXIT deletes browsing data each time the browser fully closes (policy ClearBrowsingDataOnExitList).
+           1 = history, download history and cache (default)   2 = also cookies and site data (signs you out of sites)
+           0 = off
+         Chromium has no in-browser switch for this, so it shows as "managed by your organization" and is changed by
+         running the MSI again with another value. The choice is saved, so repairs and upgrades keep it. -->
+    <Property Id="CLEAR_ON_EXIT" Secure="yes" />
+    <Property Id="CLEAR_ON_EXIT_SAVED">
+      <RegistrySearch Id="ClearOnExitSaved" Root="HKLM" Key="Software\ungoogled-chromium\Installer"
+                      Name="ClearOnExit" Type="raw" Win64="yes" />
+    </Property>
+    <SetProperty Id="CLEAR_ON_EXIT" Action="SetClearOnExitSaved" Value="[CLEAR_ON_EXIT_SAVED]" After="AppSearch" Sequence="both">NOT CLEAR_ON_EXIT AND CLEAR_ON_EXIT_SAVED</SetProperty>
+    <SetProperty Id="CLEAR_ON_EXIT" Action="SetClearOnExitDefault" Value="1" After="SetClearOnExitSaved" Sequence="both">NOT CLEAR_ON_EXIT</SetProperty>
+
+    <!-- UBO_LITE=1 installs uBlock Origin Lite $(var.UBOLiteTag) and loads it via the shortcuts/launch commands.
+         Off by default. The choice is saved in HKLM, so repairs and upgrades keep it; pass UBO_LITE=0 to turn it off. -->
+    <Property Id="UBO_LITE" Secure="yes" />
+    <Property Id="UBO_LITE_SAVED">
+      <RegistrySearch Id="UboLiteSaved" Root="HKLM" Key="Software\ungoogled-chromium\Installer"
+                      Name="UboLite" Type="raw" Win64="yes" />
+    </Property>
+    <SetProperty Id="UBO_LITE" Value="1" After="AppSearch" Sequence="both">NOT UBO_LITE AND UBO_LITE_SAVED = "1"</SetProperty>
+    <!-- FP_MASK loads the bundled "Fingerprint mask" extension (fpmask\), which reports common values to page scripts:
+           GPU    = Intel UHD 620 (WebGL renderer string, WebGPU adapter info); rendering still uses the real card
+           screen = 1920x1080, 24-bit colour (screen.width/height/avail*/colorDepth); the window itself is unchanged
+           CPU    = 8 cores, 8 GB memory (navigator.hardwareConcurrency / deviceMemory)
+           1 = on (default)   0 = off
+         Users can switch it off for themselves in chrome://extensions. Saved in HKLM like CLEAR_ON_EXIT. -->
+    <Property Id="FP_MASK" Secure="yes" />
+    <Property Id="FP_MASK_SAVED">
+      <RegistrySearch Id="FpMaskSaved" Root="HKLM" Key="Software\ungoogled-chromium\Installer"
+                      Name="FpMask" Type="raw" Win64="yes" />
+    </Property>
+    <SetProperty Id="FP_MASK" Action="SetFpMaskSaved" Value="[FP_MASK_SAVED]" After="AppSearch" Sequence="both">NOT FP_MASK AND FP_MASK_SAVED</SetProperty>
+    <SetProperty Id="FP_MASK" Action="SetFpMaskDefault" Value="1" After="SetFpMaskSaved" Sequence="both">NOT FP_MASK</SetProperty>
+
+    <!-- EXT_ARG: one load-extension switch listing every enabled bundled extension (Chromium only honours one).
+         No trailing backslash: an unpacked extension's ID is a hash of this exact path. -->
+    <Property Id="EXT_ARG" Secure="yes" />
+    <SetProperty Id="EXT_ARG" Action="SetExtArgUbo" Value="--load-extension=&quot;[INSTALLFOLDER]extensions\ubolite&quot;" After="CostFinalize" Sequence="both">UBO_LITE = "1" AND FP_MASK &lt;&gt; "1"</SetProperty>
+    <SetProperty Id="EXT_ARG" Action="SetExtArgMask" Value="--load-extension=&quot;[INSTALLFOLDER]extensions\fpmask&quot;" After="CostFinalize" Sequence="both">UBO_LITE &lt;&gt; "1" AND FP_MASK = "1"</SetProperty>
+    <SetProperty Id="EXT_ARG" Action="SetExtArgBoth" Value="--load-extension=&quot;[INSTALLFOLDER]extensions\ubolite,[INSTALLFOLDER]extensions\fpmask&quot;" After="CostFinalize" Sequence="both">UBO_LITE = "1" AND FP_MASK = "1"</SetProperty>
+    <!-- UBO_LITE_MODE sets uBOL's starting filter level: none | basic | optimal | complete.
+         "none" = button is in the toolbar but nothing is blocked until the user turns it up. Unset = uBOL default. -->
+    <Property Id="UBO_LITE_MODE" Secure="yes" />
+
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+    <UIRef Id="WixUI_InstallDir" />
+    <UIRef Id="WixUI_ErrorProgressText" />
+    <WixVariable Id="WixUILicenseRtf" Value="license.rtf" />
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLFOLDER" Name="ungoogled-chromium">
+          <Directory Id="EXTENSIONSDIR" Name="extensions">
+            <Directory Id="UBOLITEDIR" Name="ubolite" />
+            <Directory Id="FPMASKDIR" Name="fpmask" />
+          </Directory>
+          <Directory Id="ICONSDIR" Name="icons" />
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder" />
+      <Directory Id="DesktopFolder" />
+    </Directory>
+
+    <!-- One Start menu / desktop shortcut component per icon choice (an MSI shortcut's icon is fixed in the
+         package); exactly one of each is installed, picked by APP_ICON. "0" uses chrome.exe's own icon. -->
+    <DirectoryRef Id="ProgramMenuFolder">
+      <Component Id="StartMenuShortcut0" Guid="*" Transitive="yes">
+        <Condition>NOT APP_ICON_VALID</Condition>
+        <Shortcut Id="StartMenuShortcut0" Name="ungoogled-chromium" Description="Web browser"
+                  Target="[INSTALLFOLDER]chrome.exe" Arguments="[UGC_FLAGS] [EXT_ARG]" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKLM" Key="Software\ungoogled-chromium\Installer"
+                       Name="StartMenuShortcutIcon0" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+      <?foreach N in $(var.IconList) ?>
+      <Component Id="StartMenuShortcut$(var.N)" Guid="*" Transitive="yes">
+        <Condition>APP_ICON = "$(var.N)"</Condition>
+        <Shortcut Id="StartMenuShortcut$(var.N)" Name="ungoogled-chromium" Description="Web browser"
+                  Target="[INSTALLFOLDER]chrome.exe" Arguments="[UGC_FLAGS] [EXT_ARG]" WorkingDirectory="INSTALLFOLDER"
+                  Icon="AppIcon$(var.N).ico" />
+        <RegistryValue Root="HKLM" Key="Software\ungoogled-chromium\Installer"
+                       Name="StartMenuShortcutIcon$(var.N)" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+      <?endforeach ?>
+    </DirectoryRef>
+
+    <DirectoryRef Id="DesktopFolder">
+      <Component Id="DesktopShortcut0" Guid="*" Transitive="yes">
+        <Condition>DESKTOP_SHORTCUT = "1" AND NOT APP_ICON_VALID</Condition>
+        <Shortcut Id="DesktopShortcut0" Name="ungoogled-chromium" Description="Web browser"
+                  Target="[INSTALLFOLDER]chrome.exe" Arguments="[UGC_FLAGS] [EXT_ARG]" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKLM" Key="Software\ungoogled-chromium\Installer"
+                       Name="DesktopShortcutIcon0" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+      <?foreach N in $(var.IconList) ?>
+      <Component Id="DesktopShortcut$(var.N)" Guid="*" Transitive="yes">
+        <Condition>DESKTOP_SHORTCUT = "1" AND APP_ICON = "$(var.N)"</Condition>
+        <Shortcut Id="DesktopShortcut$(var.N)" Name="ungoogled-chromium" Description="Web browser"
+                  Target="[INSTALLFOLDER]chrome.exe" Arguments="[UGC_FLAGS] [EXT_ARG]" WorkingDirectory="INSTALLFOLDER"
+                  Icon="AppIcon$(var.N).ico" />
+        <RegistryValue Root="HKLM" Key="Software\ungoogled-chromium\Installer"
+                       Name="DesktopShortcutIcon$(var.N)" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+      <?endforeach ?>
+    </DirectoryRef>
+
+    <DirectoryRef Id="INSTALLFOLDER">
+      <!-- Remembers install choices for repairs and upgrades. -->
+      <Component Id="InstallerState" Guid="*">
+        <RegistryValue Root="HKLM" Key="Software\ungoogled-chromium\Installer"
+                       Name="UboLite" Type="string" Value="[UBO_LITE]" KeyPath="yes" />
+        <RegistryValue Root="HKLM" Key="Software\ungoogled-chromium\Installer"
+                       Name="AppIcon" Type="string" Value="[APP_ICON]" />
+        <RegistryValue Root="HKLM" Key="Software\ungoogled-chromium\Installer"
+                       Name="ClearOnExit" Type="string" Value="[CLEAR_ON_EXIT]" />
+        <RegistryValue Root="HKLM" Key="Software\ungoogled-chromium\Installer"
+                       Name="FpMask" Type="string" Value="[FP_MASK]" />
+      </Component>
+      <!-- Add/Remove Programs icon. ARPPRODUCTICON is only published on a fresh install or upgrade, so an in-place
+           APP_ICON change (REINSTALL) would keep the old one; this rewrites the published ProductIcon (and
+           DisplayIcon) on every install/reinstall. Windows Installer removes both keys on uninstall. -->
+      <Component Id="ArpIcon" Guid="*">
+        <RegistryValue Root="HKLM" Key="Software\Classes\Installer\Products\$(var.PackedProductCode)"
+                       Name="ProductIcon" Type="string" Value="[APP_ARP_ICON]" KeyPath="yes" />
+        <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\[ProductCode]"
+                       Name="DisplayIcon" Type="string" Value="[APP_ICON_REF]" />
+      </Component>
+    </DirectoryRef>
+
+    <!-- Fingerprint mask extension files: always installed (2 small files); FP_MASK only controls loading. -->
+    <DirectoryRef Id="FPMASKDIR">
+      <Component Id="FpMaskManifest" Guid="*">
+        <File Id="FpMaskManifest" Name="manifest.json" Source="fpmask\manifest.json" KeyPath="yes" />
+      </Component>
+      <Component Id="FpMaskScript" Guid="*">
+        <File Id="FpMaskScript" Name="mask.js" Source="fpmask\mask.js" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <!-- All icon files go on disk (so the choice can be changed later), for the registry
+         DefaultIcon / ApplicationIcon values. -->
+    <DirectoryRef Id="ICONSDIR">
+      <?foreach N in $(var.IconList) ?>
+      <Component Id="IconFile$(var.N)" Guid="*">
+        <File Id="IconFile$(var.N)" Name="icon$(var.N).ico" Source="icons\icon$(var.N).ico" KeyPath="yes" />
+      </Component>
+      <?endforeach ?>
+    </DirectoryRef>
+
+    <!-- Lets users pick it in Settings > Apps > Default apps. Does not force it as default. -->
+    <DirectoryRef Id="INSTALLFOLDER">
+      <Component Id="BrowserRegistration" Guid="*">
+        <Condition>REGISTER_BROWSER = "1"</Condition>
+        <RegistryKey Root="HKLM" Key="Software\Clients\StartMenuInternet\ungoogled-chromium">
+          <RegistryValue Type="string" Value="ungoogled-chromium" KeyPath="yes" />
+          <RegistryValue Key="DefaultIcon" Type="string" Value="[APP_ICON_REF]" />
+          <RegistryValue Key="shell\open\command" Type="string" Value="&quot;[INSTALLFOLDER]chrome.exe&quot; [UGC_FLAGS] [EXT_ARG]" />
+          <RegistryKey Key="Capabilities">
+            <RegistryValue Name="ApplicationName" Type="string" Value="ungoogled-chromium" />
+            <RegistryValue Name="ApplicationDescription" Type="string" Value="Chromium without Google integration" />
+            <RegistryValue Name="ApplicationIcon" Type="string" Value="[APP_ICON_REF]" />
+            <RegistryValue Key="StartMenu" Name="StartMenuInternet" Type="string" Value="ungoogled-chromium" />
+            <RegistryValue Key="URLAssociations" Name="http" Type="string" Value="UngoogledChromiumHTML" />
+            <RegistryValue Key="URLAssociations" Name="https" Type="string" Value="UngoogledChromiumHTML" />
+            <RegistryValue Key="FileAssociations" Name=".htm" Type="string" Value="UngoogledChromiumHTML" />
+            <RegistryValue Key="FileAssociations" Name=".html" Type="string" Value="UngoogledChromiumHTML" />
+            <RegistryValue Key="FileAssociations" Name=".xhtml" Type="string" Value="UngoogledChromiumHTML" />
+            <RegistryValue Key="FileAssociations" Name=".pdf" Type="string" Value="UngoogledChromiumHTML" />
+            <RegistryValue Key="FileAssociations" Name=".svg" Type="string" Value="UngoogledChromiumHTML" />
+          </RegistryKey>
+        </RegistryKey>
+        <RegistryValue Root="HKLM" Key="Software\RegisteredApplications" Name="ungoogled-chromium" Type="string"
+                       Value="Software\Clients\StartMenuInternet\ungoogled-chromium\Capabilities" />
+        <RegistryKey Root="HKLM" Key="Software\Classes\UngoogledChromiumHTML">
+          <RegistryValue Type="string" Value="ungoogled-chromium HTML Document" />
+          <RegistryValue Key="DefaultIcon" Type="string" Value="[APP_DOC_ICON_REF]" />
+          <RegistryValue Key="Application" Name="ApplicationName" Type="string" Value="ungoogled-chromium" />
+          <RegistryValue Key="Application" Name="ApplicationIcon" Type="string" Value="[APP_ICON_REF]" />
+          <RegistryValue Key="shell\open\command" Type="string" Value="&quot;[INSTALLFOLDER]chrome.exe&quot; [UGC_FLAGS] [EXT_ARG] --single-argument %1" />
+        </RegistryKey>
+      </Component>
+
+      <!-- Machine policies (HKLM\Software\Policies\Chromium; Chrome and Edge use other keys).
+           Users can't override these. Removed on uninstall. -->
+      <Component Id="PrivacyPolicies" Guid="*">
+        <Condition>PRIVACY_POLICIES = "1"</Condition>
+        <RegistryKey Root="HKLM" Key="Software\Policies\Chromium">
+          <!-- WebRTC can't reveal local/real IPs outside a configured proxy (matters behind a proxy or VPN). -->
+          <RegistryValue Name="WebRtcIPHandling" Type="string" Value="disable_non_proxied_udp" KeyPath="yes" />
+          <RegistryValue Name="BlockThirdPartyCookies" Type="integer" Value="1" />
+          <RegistryValue Name="EnableMediaRouter" Type="integer" Value="0" />
+          <RegistryValue Name="BackgroundModeEnabled" Type="integer" Value="0" />
+        </RegistryKey>
+      </Component>
+
+      <!-- With UBO_LITE=1: pin uBOL's button to the toolbar (users can't unpin it) and skip its first-run tab.
+           Note: ExtensionSettings is a single policy value; if you also set it from GPO or MDM, merge this entry in. -->
+      <Component Id="UBOLitePolicies" Guid="*">
+        <Condition>UBO_LITE = "1"</Condition>
+        <RegistryValue Root="HKLM" Key="Software\Policies\Chromium" Name="ExtensionSettings" Type="string"
+                       Value="{&quot;$(var.UBOLiteId)&quot;:{&quot;toolbar_pin&quot;:&quot;force_pinned&quot;}}" KeyPath="yes" />
+        <RegistryValue Root="HKLM" Key="Software\Policies\Chromium\3rdparty\extensions\$(var.UBOLiteId)\policy"
+                       Name="disableFirstRunPage" Type="integer" Value="1" />
+      </Component>
+
+      <Component Id="UBOLiteModePolicy" Guid="*">
+        <Condition>UBO_LITE = "1" AND UBO_LITE_MODE</Condition>
+        <RegistryValue Root="HKLM" Key="Software\Policies\Chromium\3rdparty\extensions\$(var.UBOLiteId)\policy"
+                       Name="defaultFiltering" Type="string" Value="[UBO_LITE_MODE]" KeyPath="yes" />
+      </Component>
+
+      <Component Id="DisableWebGLPolicy" Guid="*">
+        <Condition>DISABLE_WEBGL = "1"</Condition>
+        <RegistryValue Root="HKLM" Key="Software\Policies\Chromium" Name="Disable3DAPIs"
+                       Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+
+      <!-- CLEAR_ON_EXIT. SyncDisabled is required by ClearBrowsingDataOnExitList (ungoogled-chromium has no sync anyway).
+           Transitive so an in-place change of CLEAR_ON_EXIT adds/removes them. -->
+      <Component Id="ClearOnExitPolicy" Guid="*" Transitive="yes">
+        <Condition>CLEAR_ON_EXIT = "1" OR CLEAR_ON_EXIT = "2"</Condition>
+        <RegistryValue Root="HKLM" Key="Software\Policies\Chromium" Name="SyncDisabled" Type="integer" Value="1" KeyPath="yes" />
+        <RegistryKey Root="HKLM" Key="Software\Policies\Chromium\ClearBrowsingDataOnExitList">
+          <RegistryValue Name="1" Type="string" Value="browsing_history" />
+          <RegistryValue Name="2" Type="string" Value="download_history" />
+          <RegistryValue Name="3" Type="string" Value="cached_images_and_files" />
+        </RegistryKey>
+      </Component>
+      <Component Id="ClearOnExitCookiesPolicy" Guid="*" Transitive="yes">
+        <Condition>CLEAR_ON_EXIT = "2"</Condition>
+        <RegistryValue Root="HKLM" Key="Software\Policies\Chromium\ClearBrowsingDataOnExitList" Name="4"
+                       Type="string" Value="cookies_and_other_site_data" KeyPath="yes" />
+      </Component>
+
+      <!-- Recommended (not mandatory) policy: a default users can override in Settings. No suggest URL, so
+           keystrokes are not sent to DuckDuckGo while typing. -->
+      <Component Id="DefaultSearchPolicy" Guid="*">
+        <Condition>DEFAULT_SEARCH = "1"</Condition>
+        <RegistryKey Root="HKLM" Key="Software\Policies\Chromium\Recommended">
+          <RegistryValue Name="DefaultSearchProviderEnabled" Type="integer" Value="1" KeyPath="yes" />
+          <RegistryValue Name="DefaultSearchProviderName" Type="string" Value="DuckDuckGo" />
+          <RegistryValue Name="DefaultSearchProviderKeyword" Type="string" Value="duckduckgo.com" />
+          <RegistryValue Name="DefaultSearchProviderSearchURL" Type="string" Value="https://duckduckgo.com/?q={searchTerms}" />
+          <RegistryValue Name="DefaultSearchProviderIconURL" Type="string" Value="https://duckduckgo.com/favicon.ico" />
+        </RegistryKey>
+      </Component>
+
+      <!-- Chromium ignores search policies (mandatory or recommended) on Windows PCs that are not domain-joined or
+           MDM-enrolled ("This policy is blocked"). initial_preferences covers those: it seeds DuckDuckGo into each
+           NEW profile on its first run. Existing profiles keep their current setting. -->
+      <Component Id="DefaultSearchInitialPrefs" Guid="*">
+        <Condition>DEFAULT_SEARCH = "1"</Condition>
+        <File Id="InitialPreferences" Name="initial_preferences" Source="initial_preferences" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <!-- Chromium writes an unpacked MV3 extension's compiled rule index into <extension>\_metadata on every load
+         (deleting and recreating it), so standard users need to create that folder. Without this, uBOL fails
+         with "Internal error while parsing rules". The bundled files are protected first (inheritance
+         disabled, so they stay read-only), then the root gets a Users:Modify grant that only new items
+         (i.e. _metadata) inherit. Order: drop the old grant (repairs), protect children, grant. -->
+    <SetProperty Id="UboAclDrop" Sequence="execute" Before="UboAclDrop"
+                 Value="&quot;[System64Folder]icacls.exe&quot; &quot;[UBOLITEDIR].&quot; /remove:g *S-1-5-32-545 /Q" />
+    <CustomAction Id="UboAclDrop" BinaryKey="WixCA" DllEntry="WixQuietExec64" Execute="deferred" Impersonate="no" Return="ignore" />
+    <SetProperty Id="UboAclProtect" Sequence="execute" Before="UboAclProtect"
+                 Value="&quot;[System64Folder]icacls.exe&quot; &quot;[UBOLITEDIR]*&quot; /inheritance:d /Q" />
+    <CustomAction Id="UboAclProtect" BinaryKey="WixCA" DllEntry="WixQuietExec64" Execute="deferred" Impersonate="no" Return="check" />
+    <SetProperty Id="UboAclGrant" Sequence="execute" Before="UboAclGrant"
+                 Value="&quot;[System64Folder]icacls.exe&quot; &quot;[UBOLITEDIR].&quot; /grant *S-1-5-32-545:(OI)(CI)M /Q" />
+    <CustomAction Id="UboAclGrant" BinaryKey="WixCA" DllEntry="WixQuietExec64" Execute="deferred" Impersonate="no" Return="check" />
+    <!-- _metadata isn't an MSI file, so remove it on uninstall or the folder is left behind. -->
+    <SetProperty Id="UboMetaRemove" Sequence="execute" Before="UboMetaRemove"
+                 Value="&quot;[System64Folder]cmd.exe&quot; /c rd /s /q &quot;[UBOLITEDIR]_metadata&quot;" />
+    <CustomAction Id="UboMetaRemove" BinaryKey="WixCA" DllEntry="WixQuietExec64" Execute="deferred" Impersonate="no" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="UboMetaRemove" Before="RemoveFiles">REMOVE~="ALL"</Custom>
+      <Custom Action="UboAclDrop" After="InstallFiles">NOT REMOVE~="ALL"</Custom>
+      <Custom Action="UboAclProtect" After="UboAclDrop">NOT REMOVE~="ALL"</Custom>
+      <Custom Action="UboAclGrant" After="UboAclProtect">NOT REMOVE~="ALL"</Custom>
+    </InstallExecuteSequence>
+
+    <Feature Id="Main" Title="ungoogled-chromium" Level="1" Absent="disallow">
+      <ComponentGroupRef Id="ChromiumFiles" />
+      <ComponentRef Id="StartMenuShortcut0" />
+      <ComponentRef Id="DesktopShortcut0" />
+      <?foreach N in $(var.IconList) ?>
+      <ComponentRef Id="StartMenuShortcut$(var.N)" />
+      <ComponentRef Id="DesktopShortcut$(var.N)" />
+      <ComponentRef Id="IconFile$(var.N)" />
+      <?endforeach ?>
+      <ComponentRef Id="InstallerState" />
+      <ComponentRef Id="ArpIcon" />
+      <ComponentRef Id="BrowserRegistration" />
+      <ComponentRef Id="PrivacyPolicies" />
+      <ComponentRef Id="DisableWebGLPolicy" />
+      <ComponentRef Id="DefaultSearchPolicy" />
+      <ComponentRef Id="ClearOnExitPolicy" />
+      <ComponentRef Id="ClearOnExitCookiesPolicy" />
+      <ComponentRef Id="DefaultSearchInitialPrefs" />
+      <!-- uBOL files always ship (~9 MB, inert); UBO_LITE only controls whether they're loaded. -->
+      <ComponentGroupRef Id="UBOLiteFiles" />
+      <ComponentRef Id="UBOLitePolicies" />
+      <ComponentRef Id="UBOLiteModePolicy" />
+      <ComponentRef Id="FpMaskManifest" />
+      <ComponentRef Id="FpMaskScript" />
+    </Feature>
+  </Product>
+</Wix>

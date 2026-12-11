@@ -1,0 +1,9 @@
+/build
+
+# MSI pipeline: downloads, tools and build output (MSIs are ~180 MB, over GitHub's file limit)
+/msi/.cache/
+/msi/.tools/
+/msi/out/
+
+# Local Claude Code session settings
+/.claude/settings.local.json
