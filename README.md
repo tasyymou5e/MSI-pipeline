@@ -173,6 +173,10 @@ ln -s /usr/bin/vim /usr/bin/vi
 1. Download nightly rust build from: `https://static.rust-lang.org/dist/<build-date>/rust-nightly-aarch64-pc-windows-msvc.tar.gz`
 	1. Replace `build-date` with the obtained value
 	1. Get the SHA-512 checksum using `sha512sum` in **`MSYS2 MSYS`**.
+## MSI packaging (this fork)
+
+This fork adds a per-machine MSI and a daily update pipeline for managed Windows fleets, in [`msi/`](msi/README.md). That work is maintained by **Eric Orr** at [WCC Group](https://wccgroup.net) and is not affiliated with the ungoogled-chromium project or Google. For help deploying it with Intune or Group Policy, see [wccgroup.net](https://wccgroup.net).
+
 ## License
 
 See [LICENSE](LICENSE)

@@ -163,3 +163,11 @@ Register-ScheduledTask -TaskName 'ungoogled-chromium update and install' -Action
 - Even with these defaults, sites like [Cover Your Tracks](https://coveryourtracks.eff.org) can still rate the
   fingerprint as unique. Language, timezone, fonts and browser version still identify a PC. Trackers and
   ads are blocked when `UBO_LITE=1`.
+
+## Need help with this in production?
+
+The MSI packaging and update pipeline in this folder is built and maintained by **Eric Orr** at [WCC Group](https://wccgroup.net), an independent consultancy for VDI (Omnissa Horizon, Citrix, Azure Virtual Desktop), endpoint management, hybrid cloud and Zero Trust security.
+
+Want help standardizing browsers across a managed fleet or a VDI image, or rolling this out with Intune or Group Policy? Get in touch at [wccgroup.net](https://wccgroup.net) or follow [WCC Group on LinkedIn](https://www.linkedin.com/company/wcc-group-llc/).
+
+WCC Group is not affiliated with the ungoogled-chromium project or Google.
